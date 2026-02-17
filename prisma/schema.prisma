@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model application {
+  id              Int          @id @default(autoincrement())
+  user_account_id Int
+  job_post_id     Int
+  applied_date    DateTime?    @default(now()) @db.Timestamptz(6)
+  status          String       @default("New") @db.VarChar(20)
+  cv              Bytes?
+  cover_letter    String?
+  job_post        job_post     @relation(fields: [job_post_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user_account    user_account @relation(fields: [user_account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([job_post_id], map: "idx_application_job")
+  @@index([user_account_id], map: "idx_application_user")
+}
+
+model company {
+  id            Int        @id @default(autoincrement())
+  name          String     @db.VarChar(100)
+  description   String?
+  location      String?    @db.VarChar(100)
+  sector        String?    @db.VarChar(50)
+  website       String?    @db.VarChar(255)
+  contact_email String?    @db.VarChar(255)
+  job_post      job_post[]
+
+  @@index([location], map: "idx_company_location")
+  @@index([sector], map: "idx_company_sector")
+}
+
+model education {
+  id              Int          @id @default(autoincrement())
+  user_account_id Int
+  degree          String?      @db.VarChar(100)
+  field           String?      @db.VarChar(100)
+  institution     String?      @db.VarChar(150)
+  start_date      DateTime?    @db.Date
+  end_date        DateTime?    @db.Date
+  user_account    user_account @relation(fields: [user_account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_account_id], map: "idx_education_user")
+}
+
+model experience {
+  id              Int          @id @default(autoincrement())
+  user_account_id Int
+  title           String?      @db.VarChar(100)
+  company         String?      @db.VarChar(100)
+  description     String?
+  start_date      DateTime?    @db.Date
+  end_date        DateTime?    @db.Date
+  user_account    user_account @relation(fields: [user_account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_account_id], map: "idx_experience_user")
+}
+
+model job_category {
+  id       Int        @id @default(autoincrement())
+  name     String     @unique @db.VarChar(50)
+  job_post job_post[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model job_post {
+  id               Int                      @id @default(autoincrement())
+  company_id       Int
+  category_id      Int
+  title            String                   @db.VarChar(150)
+  description      String
+  location         String                   @db.VarChar(100)
+  type             String                   @db.VarChar(20)
+  experience_level String                   @db.VarChar(20)
+  salary_min       Int?
+  salary_max       Int?
+  skills           String[]
+  posted_date      DateTime?                @default(now()) @db.Timestamptz(6)
+  status           String                   @default("Open") @db.VarChar(15)
+  tsv              Unsupported("tsvector")?
+  application      application[]
+  job_category     job_category             @relation(fields: [category_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  company          company                  @relation(fields: [company_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([category_id], map: "idx_jobpost_category")
+  @@index([experience_level], map: "idx_jobpost_experience_level")
+  @@index([location], map: "idx_jobpost_location")
+  @@index([salary_max], map: "idx_jobpost_salary_max")
+  @@index([salary_min], map: "idx_jobpost_salary_min")
+  @@index([skills], map: "idx_jobpost_skills_gin", type: Gin)
+  @@index([status], map: "idx_jobpost_status")
+  @@index([title], map: "idx_jobpost_title")
+  @@index([tsv], map: "idx_jobpost_tsv", type: Gin)
+  @@index([type], map: "idx_jobpost_type")
+}
+
+model message {
+  id                                              Int          @id @default(autoincrement())
+  sender_id                                       Int
+  recipient_id                                    Int
+  content                                         String
+  sent_date                                       DateTime?    @default(now()) @db.Timestamptz(6)
+  is_read                                         Boolean?     @default(false)
+  user_account_message_recipient_idTouser_account user_account @relation("message_recipient_idTouser_account", fields: [recipient_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user_account_message_sender_idTouser_account    user_account @relation("message_sender_idTouser_account", fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([recipient_id], map: "idx_message_recipient")
+  @@index([sender_id], map: "idx_message_sender")
+}
+
+model user_account {
+  id                                         Int           @id @default(autoincrement())
+  email                                      String        @unique @db.VarChar(254)
+  password_hash                              String?       @db.VarChar(128)
+  google_id                                  String?       @unique @db.VarChar(64)
+  name                                       String        @db.VarChar(100)
+  contact_number                             String?       @db.VarChar(20)
+  registration_date                          DateTime?     @default(now()) @db.Timestamptz(6)
+  is_active                                  Boolean?      @default(true)
+  user_type_id                               Int
+  application                                application[]
+  education                                  education[]
+  experience                                 experience[]
+  message_message_recipient_idTouser_account message[]     @relation("message_recipient_idTouser_account")
+  message_message_sender_idTouser_account    message[]     @relation("message_sender_idTouser_account")
+  user_type                                  user_type     @relation(fields: [user_type_id], references: [id], onUpdate: NoAction)
+}
+
+model user_type {
+  id           Int            @id @default(autoincrement())
+  name         String         @unique @db.VarChar(50)
+  user_account user_account[]
+}
